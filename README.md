@@ -21,8 +21,8 @@ pull request using the tap's own Actions token.
 
 For a bot-created pull request, select **Approve workflows to run** when GitHub prompts.
 Homebrew Test Bot audits the formula, builds bottles and tests the installation on macOS and
-Linux. The publisher checks the tested commit SHA before uploading the bottles and updating
-the formula on `master`.
+Linux. Leave the version update PR open until the publisher checks the tested commit SHA,
+uploads the bottles and applies the formula update to `master`.
 
 For other pull requests, run the **Publish bottles** workflow with the pull request number
 and its reviewed head SHA. See the [Homebrew tap guide](https://docs.brew.sh/How-to-Create-and-Maintain-a-Tap).

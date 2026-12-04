@@ -13,10 +13,9 @@ on:
         required: true
 
 permissions: {}
-concurrency: publish-bottles
 
 jobs:
-  publish:
+  identify:
     if: >-
       github.event_name == 'workflow_dispatch' ||
       (github.event.workflow_run.conclusion == 'success' &&
@@ -26,13 +25,10 @@ jobs:
         startsWith(github.event.workflow_run.head_branch, 'release/katafygio-')))
     runs-on: ubuntu-latest
     permissions:
-      actions: read
-      attestations: write
-      checks: read
-      contents: write
-      id-token: write
-      issues: read
-      pull-requests: write
+      pull-requests: read
+    outputs:
+      number: ${{ steps.pr.outputs.number }}
+      sha: ${{ steps.pr.outputs.sha }}
     steps:
       - name: Identify the tested pull request
         id: pr
@@ -47,14 +43,40 @@ jobs:
           if [[ -z $PR ]]; then
             PR=$(gh pr list -R "$GITHUB_REPOSITORY" --head "$BRANCH" --base master \
               --json number,headRefOid --jq ".[] | select(.headRefOid == \"$SHA\") | .number")
+            if [[ -z $PR && $GITHUB_EVENT_NAME == workflow_run ]]; then
+              echo "No open pull request matches tested commit $SHA."
+              exit 0
+            fi
           fi
           [[ $PR =~ ^[0-9]+$ ]]
           info=$(gh api "repos/$GITHUB_REPOSITORY/pulls/$PR")
-          jq -e --arg sha "$SHA" --arg repo "$GITHUB_REPOSITORY" \
-            '.state == "open" and .base.ref == "master" and .head.sha == $sha and
-             .head.repo.full_name == $repo' <<< "$info" >/dev/null
+          jq -e --arg repo "$GITHUB_REPOSITORY" \
+            '.base.ref == "master" and .head.repo.full_name == $repo' <<< "$info" >/dev/null
+          if [[ $(jq -r '.head.sha' <<< "$info") != "$SHA" ]]; then
+            echo "Pull request #$PR no longer points at $SHA."
+            if [[ $GITHUB_EVENT_NAME == workflow_dispatch ]]; then exit 1; fi
+            exit 0
+          fi
+          if [[ $(jq -r '.state' <<< "$info") == closed ]]; then
+            echo "Pull request #$PR is already closed."
+            exit 0
+          fi
           echo "number=$PR" >> "$GITHUB_OUTPUT"
           echo "sha=$SHA" >> "$GITHUB_OUTPUT"
+  publish:
+    needs: identify
+    if: needs.identify.outputs.number != ''
+    concurrency: publish-bottles
+    runs-on: ubuntu-latest
+    permissions:
+      actions: read
+      attestations: write
+      checks: read
+      contents: write
+      id-token: write
+      issues: read
+      pull-requests: write
+    steps:
       - uses: Homebrew/actions/setup-homebrew@b4c226ae32acab42c7c2c0745ad224a1e9958022 # 2026.11.30.1
         with:
           token: ${{ github.token }}
@@ -66,8 +88,8 @@ jobs:
           HOMEBREW_GITHUB_API_TOKEN: ${{ github.token }}
           HOMEBREW_GIT_COMMITTER_NAME: ${{ steps.identity.outputs.name }}
           HOMEBREW_GIT_COMMITTER_EMAIL: ${{ steps.identity.outputs.email }}
-          PR: ${{ steps.pr.outputs.number }}
-          SHA: ${{ steps.pr.outputs.sha }}
+          PR: ${{ needs.identify.outputs.number }}
+          SHA: ${{ needs.identify.outputs.sha }}
         run: brew pr-pull --retain-bottle-dir --tap=bpineau/tap --head-sha="$SHA" "$PR"
       - uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
         with:
