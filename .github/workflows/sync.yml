@@ -1,0 +1,65 @@
+name: Check for a stable Katafygio release
+on:
+  schedule:
+    - cron: '17 */6 * * *'
+  workflow_dispatch:
+
+permissions: {}
+concurrency: sync-katafygio
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: read
+    outputs:
+      tag: ${{ steps.latest.outputs.tag }}
+    steps:
+      - id: latest
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          tag=$(gh api repos/bpineau/katafygio/releases/latest --jq .tag_name)
+          [[ $tag =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          recipe=$(gh api "repos/$GITHUB_REPOSITORY/contents/Formula/katafygio.rb" \
+            -H 'Accept: application/vnd.github.raw+json')
+          current=$(sed -nE 's|^  url ".*/v([0-9.]+)\.tar\.gz"$|\1|p' <<< "$recipe")
+          [[ $current =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          latest=${tag#v}
+          if [[ $current == "$latest" ]] || ! printf '%s\n' "$current" "$latest" | sort -VC; then
+            echo "Tap already contains $current (latest stable release is $latest)."
+            exit 0
+          fi
+          existing=$(gh pr list -R "$GITHUB_REPOSITORY" --base master --state open \
+            --json title --jq '.[].title')
+          if grep -Fxiq "katafygio $latest" <<< "$existing"; then
+            echo "The update to $latest already has an open pull request."
+            exit 0
+          fi
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+  bump:
+    needs: check
+    if: needs.check.outputs.tag != ''
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      pull-requests: write
+    steps:
+      - uses: Homebrew/actions/setup-homebrew@b4c226ae32acab42c7c2c0745ad224a1e9958022 # 2026.11.30.1
+        with:
+          token: ${{ github.token }}
+      - id: identity
+        uses: Homebrew/actions/git-user-config@b4c226ae32acab42c7c2c0745ad224a1e9958022 # 2026.11.30.1
+      - name: Open a version update from the published source
+        env:
+          HOMEBREW_GITHUB_API_TOKEN: ${{ github.token }}
+          HOMEBREW_GIT_COMMITTER_NAME: ${{ steps.identity.outputs.name }}
+          HOMEBREW_GIT_COMMITTER_EMAIL: ${{ steps.identity.outputs.email }}
+          TAG: ${{ needs.check.outputs.tag }}
+        run: |
+          brew trust --formula bpineau/tap/katafygio
+          brew bump-formula-pr --no-fork --no-browse --strict \
+            --url="https://github.com/bpineau/katafygio/archive/refs/tags/$TAG.tar.gz" \
+            bpineau/tap/katafygio

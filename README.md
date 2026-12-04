@@ -15,9 +15,14 @@ the tagged source with `brew install --build-from-source bpineau/tap/katafygio`.
 
 ## Maintaining the tap
 
-Publishing a stable Katafygio release opens a formula update. Homebrew Test Bot audits
-the formula, builds bottles and tests the installation on macOS and Linux. A successful
-release pull request publishes those bottles and updates the formula on `master`.
+The tap checks for a published stable Katafygio release every six hours. To check immediately,
+run `gh workflow run sync.yml --repo bpineau/homebrew-tap`. A new version opens a formula
+pull request using the tap's own Actions token.
+
+For a bot-created pull request, select **Approve workflows to run** when GitHub prompts.
+Homebrew Test Bot audits the formula, builds bottles and tests the installation on macOS and
+Linux. The publisher checks the tested commit SHA before uploading the bottles and updating
+the formula on `master`.
 
 For other pull requests, run the **Publish bottles** workflow with the pull request number
 and its reviewed head SHA. See the [Homebrew tap guide](https://docs.brew.sh/How-to-Create-and-Maintain-a-Tap).
