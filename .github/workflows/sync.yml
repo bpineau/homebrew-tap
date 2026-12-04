@@ -16,6 +16,7 @@ jobs:
     outputs:
       tag: ${{ steps.latest.outputs.tag }}
     steps:
+      - uses: Homebrew/actions/setup-homebrew@b4c226ae32acab42c7c2c0745ad224a1e9958022 # 2026.11.30.1
       - id: latest
         env:
           GH_TOKEN: ${{ github.token }}
@@ -23,9 +24,9 @@ jobs:
           set -euo pipefail
           tag=$(gh api repos/bpineau/katafygio/releases/latest --jq .tag_name)
           [[ $tag =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
-          recipe=$(gh api "repos/$GITHUB_REPOSITORY/contents/Formula/katafygio.rb" \
-            -H 'Accept: application/vnd.github.raw+json')
-          current=$(sed -nE 's|^  url ".*/v([0-9.]+)\.tar\.gz"$|\1|p' <<< "$recipe")
+          brew info --json=v2 --formula bpineau/tap/katafygio |
+            jq -e '.formulae[0]' > "$RUNNER_TEMP/katafygio.json"
+          current=$(jq -er '.versions.stable' "$RUNNER_TEMP/katafygio.json")
           [[ $current =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
           latest=${tag#v}
           if [[ $current == "$latest" ]] || ! printf '%s\n' "$current" "$latest" | sort -VC; then
@@ -39,9 +40,38 @@ jobs:
             exit 0
           fi
           echo "tag=$tag" >> "$GITHUB_OUTPUT"
+      - name: Verify published bottles
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          formula="$RUNNER_TEMP/katafygio.json"
+          root=$(jq -er '.bottle.stable.root_url // error("Formula has no bottles")' "$formula")
+          prefix="https://github.com/$GITHUB_REPOSITORY/releases/download/"
+          if [[ $root != "$prefix"* ]]; then
+            echo "::error::Bottle URL is outside the tap's GitHub releases: $root"
+            exit 1
+          fi
+          release=$(gh api "repos/$GITHUB_REPOSITORY/releases/tags/${root#"$prefix"}")
+          for platform in arm64_tahoe x86_64_linux; do
+            bottle=$(jq -ce --arg p "$platform" \
+              '.bottle.stable.files[$p] // error("Formula has no bottle for " + $p)' "$formula")
+            url=$(jq -r '.url' <<< "$bottle")
+            digest=$(jq -er --arg url "$url" '
+              first(.assets[] | select(.browser_download_url == $url and .state == "uploaded")
+                | .digest) // error("Missing uploaded bottle or digest for " + $url)
+            ' <<< "$release")
+            if [[ $digest != "sha256:$(jq -r '.sha256' <<< "$bottle")" ]]; then
+              echo "::error::SHA-256 mismatch for $url"
+              exit 1
+            fi
+            curl --fail --silent --show-error --head --location --retry 2 -o /dev/null "$url"
+            echo "Verified $platform: $url"
+          done
   bump:
     needs: check
-    if: needs.check.outputs.tag != ''
+    # A missing bottle in the current release must not block a newer formula update.
+    if: ${{ !cancelled() && needs.check.outputs.tag != '' }}
     runs-on: ubuntu-latest
     permissions:
       contents: write
