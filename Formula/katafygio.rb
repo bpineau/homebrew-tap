@@ -1,8 +1,8 @@
 class Katafygio < Formula
   desc "Continuously archive Kubernetes manifests in Git"
   homepage "https://github.com/bpineau/katafygio"
-  url "https://github.com/bpineau/katafygio/archive/refs/tags/v0.8.3.tar.gz"
-  sha256 "49c6030f6f440e12dd4745566ade7122bccd0f92b2b38214e229b00a915522b2"
+  url "https://github.com/bpineau/katafygio/archive/refs/tags/v0.9.0.tar.gz"
+  sha256 "be6530d5416183e99f0c2538b046987d3ca6e5a8a8c82425a28ab3d6bf015973"
   license "MIT"
 
   depends_on "go" => :build
