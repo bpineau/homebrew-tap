@@ -6,9 +6,9 @@ class Katafygio < Formula
   license "MIT"
 
   bottle do
-    root_url "https://github.com/bpineau/homebrew-tap/releases/download/katafygio-0.9.0"
-    sha256 cellar: :any_skip_relocation, arm64_tahoe:  "df6058340f96b8a8d7de6e58d6cbe175c54b77a25d8db736dfe2bfcf476b8f73"
-    sha256 cellar: :any,                 x86_64_linux: "20a70ffe2df19dadd8bc7870b660906b1973fb27ee48a49bc94d43ba0d1d16eb"
+    root_url "https://github.com/bpineau/homebrew-tap/releases/download/katafygio-0.9.1"
+    sha256 cellar: :any_skip_relocation, arm64_tahoe:  "a997fce93f5326fed54221c36a50c799febc6a56516a47b0f5fcedf208fe1721"
+    sha256 cellar: :any,                 x86_64_linux: "5e992e42d2ca29d1b5421ebd0276e37e531a9c17d2664aeb7373be70c8a7c2df"
   end
 
   depends_on "go" => :build
